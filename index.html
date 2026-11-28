@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="TripKit">
 <meta name="mobile-web-app-capable" content="yes">
 <title>TripKit - מנהל הטיולים</title>
-<link rel="manifest" href="data:application/json;base64,eyJuYW1lIjogIlRyaXBLaXQgLSBcdTA1ZGVcdTA1ZTBcdTA1ZDRcdTA1ZGMgXHUwNWQ0XHUwNWQ4XHUwNWQ5XHUwNWQ1XHUwNWRjXHUwNWQ5XHUwNWRkIiwgInNob3J0X25hbWUiOiAiVHJpcEtpdCIsICJzdGFydF91cmwiOiAiLiIsICJkaXNwbGF5IjogInN0YW5kYWxvbmUiLCAiYmFja2dyb3VuZF9jb2xvciI6ICIjMGYxMTE3IiwgInRoZW1lX2NvbG9yIjogIiMwZjExMTciLCAib3JpZW50YXRpb24iOiAicG9ydHJhaXQiLCAiaWNvbnMiOiBbeyJzcmMiOiAiaWNvbi0xOTIucG5nIiwgInNpemVzIjogIjE5MngxOTIiLCAidHlwZSI6ICJpbWFnZS9wbmciLCAicHVycG9zZSI6ICJhbnkgbWFza2FibGUifSwgeyJzcmMiOiAiaWNvbi01MTIucG5nIiwgInNpemVzIjogIjUxMng1MTIiLCAidHlwZSI6ICJpbWFnZS9wbmciLCAicHVycG9zZSI6ICJhbnkgbWFza2FibGUifV19">
+<link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
 <link rel="apple-touch-icon" sizes="192x192" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -48,12 +48,14 @@ const{useState,useEffect,useRef}=React;
 firebase.initializeApp({apiKey:"AIzaSyCTEQVBH3D1CXXnNyYp4qq6PmUIIiNrwQY",authDomain:"tripkit-fb6c4.firebaseapp.com",projectId:"tripkit-fb6c4",storageBucket:"tripkit-fb6c4.firebasestorage.app",messagingSenderId:"120729115111",appId:"1:120729115111:web:6c626184b745938bfbc542"});
 const auth=firebase.auth();
 const db=firebase.firestore();
+try{db.settings({ignoreUndefinedProperties:true,merge:true});}catch(e){console.warn("Settings:",e);}
 try{db.enablePersistence({synchronizeTabs:true}).catch(e=>console.warn("Persistence:",e.code));}catch(e){console.warn("Persistence:",e);}
 const gProv=new firebase.auth.GoogleAuthProvider();
 
 /* ===== VERSION ===== */
-const VER="4.3.0";
+const VER="4.4.0";
 const CLOG=[
+  {v:"4.4.0",d:"28.11.2026",c:["כפתור 'חזרה' של הטלפון/דפדפן עובד בתוך האפליקציה","סנכרון יומן: חידוש הרשאה אוטומטי וללא אירועים כפולים","שמירה לפי שדה — פחות דריסות בעריכה משותפת","תיקון אבטחה: שמות מקומות במפה (XSS)","המפה לא נטענת מחדש בכל הקלדה + קווי מסלול לפי סדר הביקור","'סדר אופטימלי' לא מסיר יותר מקומות ללא מיקום","תיקון תחזית לטיולים שמסתיימים בעוד 16+ יום","תיקון בחירת אזור מסעדה + ניקוי ארוחה","טיולים ממוינים לפי תאריך","התקנה כאפליקציה (manifest תקין)","יצירת טיול עובדת גם ללא חיבור","טיפול בשגיאות שמירה, שיתוף ו-AI"]},
   {v:"4.3.0",d:"15.05.2026",c:["חיפוש Google Places — מאגר ענק של מקומות","Nominatim כגיבוי ראשון","Gemini AI כגיבוי שני","תצוגת מקור חיפוש (Google/OSM/AI)"]},
   {v:"4.0.0",d:"15.05.2026",c:["טאב מסלול חדש — מחליף את לו\"ז","מאגר מקומות עם geocoding","שיבוץ מקומות לימים בלחיצה","מפה אינטראקטיבית (Leaflet) עם נקודות וקווי מסלול","אופטימיזציית מסלול אוטומטית (nearest-neighbor)","חישוב מרחק נסיעה בין מקומות","לינק Google Maps עם waypoints","סוג תחבורה לכל יום","לינה לכל יום (מלון/צימר/קמפינג...)","סנכרון ליומן גוגל"]},
   {v:"3.4.0",d:"15.05.2026",c:["ביגוד מפורט לכל משתתף","טאב אוכל עם presets + מסעדות"]},
@@ -73,7 +75,11 @@ const WMO={0:"☀️ בהיר",1:"🌤️ בהיר ברובו",2:"⛅ מעונן
 const MEALS=["breakfast","lunch","dinner"];
 const MEAL_NAMES={breakfast:"🌅 בוקר",lunch:"☀️ צהריים",dinner:"🌙 ערב"};
 const MEAL_PRESETS=[{id:"hotel",icon:"🏨",label:"מלון"},{id:"restaurant",icon:"🍽️",label:"מסעדה"},{id:"cook",icon:"🔥",label:"בישול עצמי"},{id:"sandwich",icon:"🥪",label:"סנדוויצ'ים"},{id:"market",icon:"🛒",label:"סופר/שוק"},{id:"takeaway",icon:"🥡",label:"טייקאווי"},{id:"skip",icon:"⏭️",label:"דילוג"}];
-function getDays(s,e){const d=[];let c=new Date(s);const end=new Date(e||s);while(c<=end){d.push(c.toISOString().split("T")[0]);c.setDate(c.getDate()+1);}return d;}
+function getDays(s,e){const d=[];if(!s)return d;const c=new Date(s+"T00:00:00Z");const end=new Date((e||s)+"T00:00:00Z");if(isNaN(c)||isNaN(end))return d;while(c<=end&&d.length<366){d.push(c.toISOString().split("T")[0]);c.setUTCDate(c.getUTCDate()+1);}return d;}
+/* Date-only strings are formatted in UTC so the day never shifts with the device timezone */
+function fmtD(d,o){try{return new Date(d+"T00:00:00Z").toLocaleDateString("he",{timeZone:"UTC",...o});}catch{return d||"";}}
+function fmtRange(s,e){if(!s)return"";const o={day:"numeric",month:"numeric",year:"2-digit"};return!e||e===s?fmtD(s,o):fmtD(s,{day:"numeric",month:"numeric"})+" – "+fmtD(e,o);}
+function esc(s){return String(s??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));}
 function initMeals(s,e){const days=getDays(s,e);const m={};days.forEach(d=>{m[d]={breakfast:{type:"",custom:"",area:""},lunch:{type:"",custom:"",area:""},dinner:{type:"",custom:"",area:""}};});return m;}
 
 /* Accommodation presets */
@@ -111,12 +117,35 @@ function gmapsDirections(places){
   return`https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${dest}${waypoints?"&waypoints="+waypoints:""}`;
 }
 
-/* Google Calendar sync */
-async function syncToCalendar(trip){
-  const token=localStorage.getItem("tk_gtoken");
-  if(!token)throw new Error("יש להתחבר מחדש כדי לסנכרן יומן");
+/* Google OAuth access token (Google Identity Services) — lasts ~1 hour, so we track expiry and renew on demand */
+const G_CLIENT_ID="120729115111-2mlpfejv5o79jhrh65ldmh1mcj495msb.apps.googleusercontent.com";
+const G_SCOPE="email profile https://www.googleapis.com/auth/calendar.events";
+function requestGToken(opts={}){return new Promise((res,rej)=>{
+  if(!window.google?.accounts?.oauth2){rej(new Error("שירות ההתחברות של Google עדיין נטען — נסה שוב בעוד רגע"));return;}
+  try{
+    const client=google.accounts.oauth2.initTokenClient({client_id:G_CLIENT_ID,scope:G_SCOPE,...opts,
+      callback:resp=>{
+        if(resp.error){rej(new Error(resp.error_description||resp.error));return;}
+        localStorage.setItem("tk_gtoken",resp.access_token);
+        localStorage.setItem("tk_gtoken_exp",String(Date.now()+(parseInt(resp.expires_in)||3600)*1000));
+        res(resp.access_token);
+      },
+      error_callback:e=>rej(new Error(e?.type==="popup_closed"?"חלון ההתחברות נסגר":e?.type==="popup_failed_to_open"?"הדפדפן חסם את חלון ההתחברות — אפשר חלונות קופצים ונסה שוב":(e?.message||"שגיאת Google")))
+    });
+    client.requestAccessToken();
+  }catch(e){rej(e);}
+});}
+function validGToken(){const t=localStorage.getItem("tk_gtoken");const exp=parseInt(localStorage.getItem("tk_gtoken_exp")||"0");return t&&exp-Date.now()>60000?t:null;}
+function clearGToken(){localStorage.removeItem("tk_gtoken");localStorage.removeItem("tk_gtoken_exp");}
+
+/* Google Calendar sync — one all-day event per trip day.
+   The event id is derived from trip+day, so syncing again updates the same events instead of duplicating them. */
+function calEventId(tripId,day){return"tk"+Array.from(String(tripId)).map(ch=>ch.charCodeAt(0).toString(16)).join("")+day.replace(/-/g,"");}
+async function syncToCalendar(trip,token){
   const days=getDays(trip.startDate,trip.endDate||trip.startDate);
-  let created=0;
+  const api="https://www.googleapis.com/calendar/v3/calendars/primary/events";
+  const hdr={"Authorization":"Bearer "+token,"Content-Type":"application/json"};
+  let synced=0;
   for(const day of days){
     const itin=trip.itinerary?.[day];
     const dayPlaces=(itin?.placeIds||[]).map(id=>(trip.places||[]).find(p=>p.id===id)).filter(Boolean);
@@ -130,11 +159,17 @@ async function syncToCalendar(trip){
       if(ml.length)desc+="\n\nארוחות:\n"+ml.join("\n");
     }
     if(itin?.accom?.type){const ac=ACCOM_PRESETS.find(x=>x.id===itin.accom.type);desc+=`\n\nלינה: ${ac?.icon||""} ${itin.accom.name||ac?.label||""}`;}
-    const event={summary:`🧭 ${trip.name} — יום ${days.indexOf(day)+1}`,description:desc,start:{date:day},end:{date:new Date(new Date(day).getTime()+864e5).toISOString().split("T")[0]},location:dayPlaces[0]?.name||trip.destination};
-    const r=await fetch("https://www.googleapis.com/calendar/v3/calendars/primary/events",{method:"POST",headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(event)});
-    if(r.ok)created++;else if(r.status===401)throw new Error("התחבר מחדש — ה-token פג תוקף");
+    const id=calEventId(trip.id,day);
+    const event={id,status:"confirmed",summary:`🧭 ${trip.name} — יום ${days.indexOf(day)+1}`,description:desc,start:{date:day},end:{date:new Date(new Date(day).getTime()+864e5).toISOString().split("T")[0]},location:dayPlaces[0]?.name||trip.destination};
+    let r=await fetch(api,{method:"POST",headers:hdr,body:JSON.stringify(event)});
+    if(r.status===409)r=await fetch(api+"/"+id,{method:"PUT",headers:hdr,body:JSON.stringify(event)});
+    if(r.ok)synced++;
+    else if(r.status===401){const e=new Error("ההרשאה ליומן פגה");e.code=401;throw e;}
+    else if(r.status===403)throw new Error("אין הרשאת גישה ליומן — התנתק והתחבר מחדש ואשר גישה ליומן");
+    else console.warn("Calendar:",day,r.status);
   }
-  return created;
+  if(days.length&&!synced)throw new Error("אף יום לא סונכרן — נסה שוב מאוחר יותר");
+  return synced;
 }
 
 const C={bg:"#0f1117",s:"#1a1d27",s2:"#242836",bd:"#353a4a",t:"#e8eaf0",tm:"#8b90a0",td:"#8b90a0",a:"#4f8cff",as:"rgba(79,140,255,0.12)",ag:"rgba(79,140,255,0.25)",g:"#22c55e",am:"#f59e0b",r:"#ef4444",p:"#a78bfa",ps:"rgba(167,139,250,0.12)",o:"#fb923c",os:"rgba(251,146,60,0.12)",sk:"#38bdf8",ss:"rgba(56,189,248,0.12)"};
@@ -160,8 +195,8 @@ function uid(){try{return crypto.randomUUID();}catch{return Date.now().toString(
 
 /* ===== WEATHER (Open-Meteo) ===== */
 async function geocode(place){
-  const r=await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(place)}&format=json&limit=1&accept-language=he`,{headers:{"User-Agent":"TripKit/2.1"}});
-  const d=await r.json();if(!d?.length)return null;const p=d[0];
+  const r=await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(place)}&format=json&limit=1&accept-language=he`);
+  if(!r.ok)return null;const d=await r.json();if(!d?.length)return null;const p=d[0];
   const parts=p.display_name.split(",");const name=parts[0].trim();const country=parts[parts.length-1]?.trim()||"";
   return{lat:parseFloat(p.lat),lon:parseFloat(p.lon),name,country};
 }
@@ -176,30 +211,42 @@ function wSum(w){if(!w?.length)return"";const mx=Math.round(w.reduce((s,d)=>s+d.
 function getApiKey(){return localStorage.getItem("tk_gemini_key")||"";}
 function setApiKey(k){localStorage.setItem("tk_gemini_key",k);}
 async function callAI(prompt){const key=getApiKey();if(!key)throw new Error("NO_KEY");
+  const base="https://generativelanguage.googleapis.com/v1beta/models";
+  /* Key goes in a header, not the URL, so it doesn't end up in logs/history */
+  const hdr={"Content-Type":"application/json","x-goog-api-key":key};
+  const keyErr=()=>new Error("מפתח ה-API נדחה — בדוק אותו בהגדרות ⚙️");
+  /* Errors where trying another model won't help */
+  const fatal=e=>e.status===429?new Error("חרגת ממכסת הבקשות של Gemini — נסה שוב בעוד דקה"):(e.status===401||e.status===403)?keyErr():null;
   async function getModels(){
-    try{const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${key}`);if(!r.ok)return[];const d=await r.json();return(d.models||[]).filter(m=>m.supportedGenerationMethods?.includes("generateContent")).map(m=>m.name.replace("models/",""));}catch{return[];}
+    let r;try{r=await fetch(base+"?pageSize=200",{headers:hdr});}catch{throw new Error("אין חיבור לשירות ה-AI — בדוק את החיבור לאינטרנט");}
+    if(r.status===400||r.status===401||r.status===403)throw keyErr();
+    if(!r.ok)return[];
+    const d=await r.json();
+    return(d.models||[]).filter(m=>m.supportedGenerationMethods?.includes("generateContent")).map(m=>m.name.replace("models/","")).filter(n=>!/tts|image|embedding|aqa|audio|live|robotics|computer-use/i.test(n));
   }
   async function tryModel(m,p){
-    const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${key}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:p}]}]})});
-    if(!r.ok)throw new Error(`${r.status}`);
-    const d=await r.json();return d.candidates?.[0]?.content?.parts?.[0]?.text||"";
+    const r=await fetch(`${base}/${m}:generateContent`,{method:"POST",headers:hdr,body:JSON.stringify({contents:[{parts:[{text:p}]}]})});
+    if(!r.ok){const e=new Error(`${r.status}`);e.status=r.status;throw e;}
+    const d=await r.json();const t=d.candidates?.[0]?.content?.parts?.map(x=>x.text||"").join("")||"";
+    if(!t)throw new Error("empty");return t;
   }
   /* Try cached model first */
   const cached=localStorage.getItem("tk_gemini_model");
-  if(cached){try{return await tryModel(cached,prompt);}catch{localStorage.removeItem("tk_gemini_model");}}
+  if(cached){try{return await tryModel(cached,prompt);}catch(e){const f=fatal(e);if(f)throw f;localStorage.removeItem("tk_gemini_model");}}
   /* Find a working model by actually trying each one */
   const all=await getModels();
-  const prefer=["gemini-2.5-flash","gemini-2.5-pro","gemini-1.5-flash","gemini-1.5-pro","gemini-pro"];
-  const sorted=[...prefer.filter(p=>all.some(a=>a.includes(p))),...all.filter(a=>!prefer.some(p=>a.includes(p)))];
+  const prefer=["gemini-flash-latest","gemini-2.5-flash","gemini-2.0-flash","gemini-2.5-pro","gemini-1.5-flash","gemini-1.5-pro","gemini-pro"];
+  const sorted=[...prefer.filter(p=>all.includes(p)),...all.filter(a=>!prefer.includes(a))].slice(0,8);
   for(const m of sorted){
-    try{const res=await tryModel(m,prompt);localStorage.setItem("tk_gemini_model",m);return res;}catch{continue;}
+    try{const res=await tryModel(m,prompt);localStorage.setItem("tk_gemini_model",m);return res;}catch(e){const f=fatal(e);if(f)throw f;continue;}
   }
   throw new Error("אף מודל Gemini לא עבד. בדוק את מפתח ה-API שלך בהגדרות ⚙️");
 }
 let _lastAI=0;const AI_COOLDOWN=4000;
-function safeJSON(text){try{return JSON.parse(text.replace(/```json|```/g,"").trim());}catch(e){throw new Error("תשובת AI לא תקינה. נסה שוב.");}}
-async function getActivities(dest,type){if(Date.now()-_lastAI<AI_COOLDOWN)throw new Error("נא להמתין מספר שניות בין קריאות AI");_lastAI=Date.now();const t=await callAI(`אתה מומחה טיולים. עבור "${dest}" (סוג: ${type}), תן 5-8 המלצות פעילויות. החזר JSON בלבד ללא markdown:\n[{"name":"שם","type":"סוג","description":"תיאור קצר בעברית"}]`);return safeJSON(t);}
-async function getAIGear(trip,w){if(Date.now()-_lastAI<AI_COOLDOWN)throw new Error("נא להמתין מספר שניות בין קריאות AI");_lastAI=Date.now();const kids=trip.participants?.filter(p=>p.isChild).map(p=>`ילד/ה בגיל ${p.age}`).join(", ")||"";const ws=w?`\nמזג אוויר: ${wSum(w)}\nפירוט: ${w.slice(0,5).map(d=>`${d.date}: ${(WMO[d.code]||"").split(" ").slice(1).join(" ")} ${Math.round(d.mn)}°-${Math.round(d.mx)}°C`).join(", ")}`:"";const t=await callAI(`מומחה ציוד טיולים.\n- סוג: ${TT.find(t=>t.id===trip.type)?.label}\n- יעד: ${trip.destination}\n- תאריכים: ${trip.startDate} עד ${trip.endDate}\n- ${trip.participants?.length||0} משתתפים${kids?` (ילדים: ${kids})`:""}\n- רמת ציוד: ${GL.find(g=>g.id===trip.gearLevel)?.label}${ws}\n\nהמלץ 5-15 פריטים נוספים. JSON בלבד:\n[{"name":"שם","category":"קטגוריה","reason":"סיבה"}]`);return safeJSON(t);}
+/* All AI prompts ask for a JSON array; tolerate markdown fences and stray text around it */
+function safeJSON(text){const t=String(text||"").replace(/```json|```/g,"").trim();let v=null;try{v=JSON.parse(t);}catch{const a=t.indexOf("["),b=t.lastIndexOf("]");if(a>=0&&b>a){try{v=JSON.parse(t.slice(a,b+1));}catch{}}}if(!Array.isArray(v))throw new Error("תשובת AI לא תקינה. נסה שוב.");return v;}
+async function getActivities(dest,type){if(Date.now()-_lastAI<AI_COOLDOWN)throw new Error("נא להמתין מספר שניות בין קריאות AI");_lastAI=Date.now();const t=await callAI(`אתה מומחה טיולים. עבור "${dest}" (סוג: ${type}), תן 5-8 המלצות פעילויות. החזר JSON בלבד ללא markdown:\n[{"name":"שם","type":"סוג","description":"תיאור קצר בעברית"}]`);return safeJSON(t).filter(x=>x&&x.name);}
+async function getAIGear(trip,w){if(Date.now()-_lastAI<AI_COOLDOWN)throw new Error("נא להמתין מספר שניות בין קריאות AI");_lastAI=Date.now();const kids=trip.participants?.filter(p=>p.isChild).map(p=>`ילד/ה בגיל ${p.age}`).join(", ")||"";const ws=w?`\nמזג אוויר: ${wSum(w)}\nפירוט: ${w.slice(0,5).map(d=>`${d.date}: ${(WMO[d.code]||"").split(" ").slice(1).join(" ")} ${Math.round(d.mn)}°-${Math.round(d.mx)}°C`).join(", ")}`:"";const t=await callAI(`מומחה ציוד טיולים.\n- סוג: ${TT.find(t=>t.id===trip.type)?.label}\n- יעד: ${trip.destination}\n- תאריכים: ${trip.startDate} עד ${trip.endDate}\n- ${trip.participants?.length||0} משתתפים${kids?` (ילדים: ${kids})`:""}\n- רמת ציוד: ${GL.find(g=>g.id===trip.gearLevel)?.label}${ws}\n\nהמלץ 5-15 פריטים נוספים. JSON בלבד:\n[{"name":"שם","category":"קטגוריה","reason":"סיבה"}]`);return safeJSON(t).filter(x=>x&&x.name);}
 
 /* ===== ICON ===== */
 function I({n,s=20}){const p={stroke:"currentColor",fill:"none",strokeWidth:2,strokeLinecap:"round"};const m={plus:<svg width={s} height={s} viewBox="0 0 24 24" {...p} strokeWidth="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>,back:<svg width={s} height={s} viewBox="0 0 24 24" {...p} strokeWidth="2.5"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>,check:<svg width={s} height={s} viewBox="0 0 24 24" {...p} strokeWidth="2.5"><polyline points="20 6 9 17 4 12"/></svg>,trash:<svg width={s} height={s} viewBox="0 0 24 24" {...p}><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>,cal:<svg width={s} height={s} viewBox="0 0 24 24" {...p}><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>,user:<svg width={s} height={s} viewBox="0 0 24 24" {...p}><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>,users:<svg width={s} height={s} viewBox="0 0 24 24" {...p}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>,star:<svg width={s} height={s} viewBox="0 0 24 24" {...p}><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>,list:<svg width={s} height={s} viewBox="0 0 24 24" {...p}><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg>,edit:<svg width={s} height={s} viewBox="0 0 24 24" {...p}><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>,dl:<svg width={s} height={s} viewBox="0 0 24 24" {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>,map:<svg width={s} height={s} viewBox="0 0 24 24" {...p}><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>,share:<svg width={s} height={s} viewBox="0 0 24 24" {...p}><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>,logout:<svg width={s} height={s} viewBox="0 0 24 24" {...p}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>,gear:<svg width={s} height={s} viewBox="0 0 24 24" {...p}><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>};return m[n]||null;}
@@ -225,23 +272,11 @@ function App(){
 /* ===== LOGIN ===== */
 function Login(){
   const[err,setErr]=useState("");const[loading,setL]=useState(false);
-  const doLogin=()=>{setL(true);setErr("");
+  const doLogin=async()=>{setL(true);setErr("");
     try{
-      const client=google.accounts.oauth2.initTokenClient({
-        client_id:"120729115111-2mlpfejv5o79jhrh65ldmh1mcj495msb.apps.googleusercontent.com",
-        scope:"email profile https://www.googleapis.com/auth/calendar.events",
-        callback:async(resp)=>{
-          if(resp.error){setErr(resp.error);setL(false);return;}
-          try{
-            localStorage.setItem("tk_gtoken",resp.access_token);
-            const cred=firebase.auth.GoogleAuthProvider.credential(null,resp.access_token);
-            await auth.signInWithCredential(cred);
-          }catch(e){setErr(e.code+": "+e.message);setL(false);}
-        },
-        error_callback:(e)=>{setErr(e.message||"שגיאת Google");setL(false);}
-      });
-      client.requestAccessToken();
-    }catch(e){setErr(e.message);setL(false);}
+      const token=await requestGToken();
+      await auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(null,token));
+    }catch(e){setErr((e.code?e.code+": ":"")+e.message);setL(false);}
   };
   return(<div style={{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",minHeight:"100vh",padding:24,textAlign:"center"}} dir="rtl">
     <div style={{fontSize:72,marginBottom:16}}>🧭</div>
@@ -270,29 +305,37 @@ function Main({user}){
   const[tripsLoaded,setTL]=useState(false);
   const ask=(msg,onOk)=>setCfm({msg,onOk});
 
+  /* In-app navigation is mirrored into browser history, so the phone/browser Back button
+     returns to the previous screen instead of closing the app. */
+  const stack=useRef([]);
+  const go=(v,replace)=>{if(!replace){try{history.pushState({tk:stack.current.length+1},"");stack.current.push(view);}catch{}}setView(v);};
+  const back=()=>{if(stack.current.length)history.back();else setView("home");};
+  useEffect(()=>{const h=()=>setView(stack.current.pop()||"home");window.addEventListener("popstate",h);return()=>window.removeEventListener("popstate",h);},[]);
+
   /* Migrate localStorage → Firestore on first login */
   useEffect(()=>{
     if(localStorage.getItem("tk_migrated"))return;
     (async()=>{
       try{
+        let moved=0;
         const old=localStorage.getItem("tk_trips");
         if(old){
           const arr=JSON.parse(old);
           for(const t of arr){
             t.ownerUid=user.uid;t.ownerEmail=user.email;t.ownerName=user.displayName||"";
             t.memberEmails=[user.email];
-            await db.collection("trips").doc(t.id).set(t);
+            await db.collection("trips").doc(t.id).set(t);moved++;
           }
           localStorage.removeItem("tk_trips");
         }
         const oldG=localStorage.getItem("tk_groups");
         if(oldG){
           const arr=JSON.parse(oldG);
-          for(const g of arr)await db.collection("users").doc(user.uid).collection("groups").doc(g.id).set(g);
+          for(const g of arr){await db.collection("users").doc(user.uid).collection("groups").doc(g.id).set(g);moved++;}
           localStorage.removeItem("tk_groups");
         }
         localStorage.setItem("tk_migrated","1");
-        showToast("נתונים הועברו לענן בהצלחה","success");
+        if(moved)showToast("נתונים הועברו לענן בהצלחה","success");
       }catch(e){console.error("Migration:",e);showToast("שגיאה בהעברת נתונים — נסה שוב","error");}
     })();
   },[]);
@@ -301,35 +344,36 @@ function Main({user}){
   useEffect(()=>{
     return db.collection("trips").where("memberEmails","array-contains",user.email)
       .onSnapshot(snap=>{setTrips(snap.docs.map(d=>({id:d.id,...d.data()})));setTL(true);},
-      err=>{console.error(err);setTL(true);});
+      err=>{console.error(err);setTL(true);showToast("שגיאה בטעינת הטיולים: "+(err.code||err.message),"error");});
   },[user.email]);
 
   /* Real-time groups listener */
   useEffect(()=>{
     return db.collection("users").doc(user.uid).collection("groups")
-      .onSnapshot(snap=>setGroups(snap.docs.map(d=>({id:d.id,...d.data()}))));
+      .onSnapshot(snap=>setGroups(snap.docs.map(d=>({id:d.id,...d.data()}))),err=>console.error("Groups:",err));
   },[user.uid]);
 
-  const open=t=>{setCt(t);setTab("route");setView("trip");};
+  const saveErr=e=>{console.error(e);showToast("שגיאה בשמירה: "+(e.code||e.message),"error");};
+  const open=(t,replace)=>{setCt(t);setTab("route");go("trip",replace);};
   const del=t=>ask("למחוק את הטיול \""+t.name+"\"?",async()=>{await db.collection("trips").doc(t.id).delete();});
-  const save=async t=>{setCt(t);await db.collection("trips").doc(t.id).set(t);};
-  const create=async t=>{await db.collection("trips").doc(t.id).set(t);open(t);};
-  const saveG=async g=>{await db.collection("users").doc(user.uid).collection("groups").doc(g.id).set(g);};
+  /* Not awaited: offline, the write is queued locally and resolves only once back online */
+  const create=t=>{db.collection("trips").doc(t.id).set(t).catch(saveErr);open(t,true);};
+  const saveG=g=>{db.collection("users").doc(user.uid).collection("groups").doc(g.id).set(g).catch(saveErr);};
   const delG=g=>ask("למחוק את הקבוצה \""+g.name+"\"?",async()=>{await db.collection("users").doc(user.uid).collection("groups").doc(g.id).delete();});
-  const logout=()=>auth.signOut();
+  const logout=()=>{clearGToken();auth.signOut();};
 
   if(!tripsLoaded)return bigSpin;
 
   return(
     <div style={{fontFamily:"'Rubik','Segoe UI',Arial,sans-serif",background:C.bg,color:C.t,minHeight:"100vh",maxWidth:520,margin:"0 auto",position:"relative",paddingBottom:80}} dir="rtl">
-      {view==="home"&&<Home user={user} trips={trips} onOpen={open} onDel={del} onCreate={()=>setView("create")} onGroups={()=>setView("groups")} onLogout={logout} onCL={()=>setShowCL(true)} onSettings={()=>setShowSet(true)}/>}
-      {view==="create"&&<CreateTrip user={user} onBack={()=>setView("home")} onCreate={create} groups={groups}/>}
-      {view==="trip"&&ct&&<TripView user={user} tripId={ct.id} tab={tab} setTab={setTab} onSave={save} onBack={()=>setView("home")}/>}
-      {view==="groups"&&<GList groups={groups} onBack={()=>setView("home")} onEdit={g=>{setCg(g);setView("editG");}} onCreate={()=>{setCg(null);setView("editG");}} onDel={delG}/>}
-      {view==="editG"&&<GEdit group={cg} onBack={()=>setView("groups")} onSave={g=>{saveG(g);setView("groups");}}/>}
+      {view==="home"&&<Home user={user} trips={trips} onOpen={t=>open(t)} onDel={del} onCreate={()=>go("create")} onGroups={()=>go("groups")} onLogout={logout} onCL={()=>setShowCL(true)} onSettings={()=>setShowSet(true)}/>}
+      {view==="create"&&<CreateTrip user={user} onBack={back} onCreate={create} groups={groups}/>}
+      {view==="trip"&&ct&&<TripView user={user} tripId={ct.id} tab={tab} setTab={setTab} onBack={back} onGone={back}/>}
+      {view==="groups"&&<GList groups={groups} onBack={back} onEdit={g=>{setCg(g);go("editG");}} onCreate={()=>{setCg(null);go("editG");}} onDel={delG}/>}
+      {view==="editG"&&<GEdit group={cg} onBack={back} onSave={g=>{saveG(g);back();}}/>}
       {showCL&&<Changelog onClose={()=>setShowCL(false)}/>}
       {showSet&&<Settings onClose={()=>setShowSet(false)}/>}
-      {cfm&&<Confirm msg={cfm.msg} onOk={()=>{cfm.onOk();setCfm(null);}} onCancel={()=>setCfm(null)}/>}
+      {cfm&&<Confirm msg={cfm.msg} onOk={()=>{Promise.resolve().then(cfm.onOk).catch(e=>{console.error(e);showToast("הפעולה נכשלה: "+(e.code||e.message),"error");});setCfm(null);}} onCancel={()=>setCfm(null)}/>}
       <Toasts/>
     </div>
   );
@@ -338,10 +382,13 @@ function Main({user}){
 /* ===== HOME ===== */
 function Home({user,trips,onOpen,onDel,onCreate,onGroups,onLogout,onCL,onSettings}){
   const hasKey=!!getApiKey();
+  /* Upcoming/ongoing trips first (soonest on top), then past trips (most recent first) */
+  const today=new Date().toISOString().split("T")[0];
+  const sorted=[...trips].sort((a,b)=>{const ua=(a.endDate||a.startDate||"")>=today,ub=(b.endDate||b.startDate||"")>=today;if(ua!==ub)return ua?-1:1;const c=(a.startDate||"").localeCompare(b.startDate||"");return ua?c:-c;});
   return(<div style={{padding:"0 12px"}}>
     {/* User bar */}
     <div style={{display:"flex",alignItems:"center",gap:10,padding:"16px 0 8px"}}>
-      <img src={user.photoURL||""} style={{width:36,height:36,borderRadius:"50%",background:C.s2}} referrerPolicy="no-referrer"/>
+      {user.photoURL?<img src={user.photoURL} alt="" style={{width:36,height:36,borderRadius:"50%",background:C.s2}} referrerPolicy="no-referrer"/>:<div style={{width:36,height:36,borderRadius:"50%",background:C.s2,display:"flex",alignItems:"center",justifyContent:"center",fontSize:18}}>🧑</div>}
       <div style={{flex:1}}><div style={{fontSize:14,fontWeight:600}}>{user.displayName}</div><div style={{fontSize:11,color:C.tm}}>{user.email}</div></div>
       <button onClick={onSettings} aria-label="הגדרות" style={{background:hasKey?C.s2:C.os,border:`1px solid ${hasKey?C.bd:C.o}`,borderRadius:8,padding:6,color:hasKey?C.tm:C.o,cursor:"pointer"}}><I n="gear" s={16}/></button>
       <button onClick={onCL} style={{background:C.s2,border:`1px solid ${C.bd}`,borderRadius:8,padding:"4px 10px",color:C.tm,fontSize:11,cursor:"pointer",fontFamily:"inherit"}}>v{VER}</button>
@@ -351,13 +398,13 @@ function Home({user,trips,onOpen,onDel,onCreate,onGroups,onLogout,onCL,onSetting
     <div style={{textAlign:"center",padding:"16px 16px 12px"}}><div style={{fontSize:48,marginBottom:8}}>🧭</div><h1 style={{fontSize:28,fontWeight:700,margin:0}}>TripKit</h1><p style={{fontSize:14,color:C.tm,margin:"6px 0 0"}}>ארגון טיולים חכם — ציוד, מזג אוויר, ופעילויות</p></div>
     <button onClick={onGroups} style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,width:"100%",padding:"10px",background:C.os,border:`1px solid ${C.o}`,borderRadius:12,color:C.o,fontSize:14,fontWeight:600,cursor:"pointer",fontFamily:"inherit",marginBottom:10}}><I n="users" s={18}/>ניהול קבוצות</button>
     {trips.length===0?(<div style={{textAlign:"center",padding:"48px 16px",background:C.s,borderRadius:16,margin:"8px 0"}}><div style={{fontSize:56}}>🏔️</div><p style={{fontSize:18,fontWeight:600,margin:"12px 0 4px"}}>אין טיולים עדיין</p><p style={{fontSize:13,color:C.tm}}>צור את הטיול הראשון שלך!</p></div>)
-    :(<div style={{display:"flex",flexDirection:"column",gap:12}}>{trips.map(t=>{const ti=TT.find(x=>x.id===t.type);const gc=t.gear?.length||0,pc=t.gear?.filter(g=>g.packed).length||0,pr=gc?Math.round(pc/gc*100):0;const shared=t.ownerUid!==user.uid;
+    :(<div style={{display:"flex",flexDirection:"column",gap:12}}>{sorted.map(t=>{const ti=TT.find(x=>x.id===t.type);const past=(t.endDate||t.startDate||"")<today;const gc=t.gear?.length||0,pc=t.gear?.filter(g=>g.packed).length||0,pr=gc?Math.round(pc/gc*100):0;const shared=t.ownerUid!==user.uid;
     return(<div key={t.id} onClick={()=>onOpen(t)} style={{background:C.s,borderRadius:14,padding:16,cursor:"pointer",border:`1px solid ${C.bd}`}}>
       <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:12}}>
         <span style={{fontSize:32}}>{ti?.icon||"🗺️"}</span>
         <div style={{flex:1}}>
           <h3 style={{margin:0,fontSize:17,fontWeight:600}}>{t.name}{shared&&<span style={{fontSize:10,marginRight:6,background:C.as,color:C.a,padding:"2px 8px",borderRadius:4,verticalAlign:"middle"}}>משותף</span>}</h3>
-          <p style={{margin:"3px 0 0",fontSize:13,color:C.tm}}>{t.destination} · {t.startDate}</p>
+          <p style={{margin:"3px 0 0",fontSize:13,color:C.tm}}>{t.destination} · {fmtRange(t.startDate,t.endDate)}{past&&" · הסתיים"}</p>
           {t.weather?.length>0&&<p style={{margin:"2px 0 0",fontSize:11,color:C.sk}}>🌡️ {Math.round(Math.min(...t.weather.map(w=>w.mn)))}°-{Math.round(Math.max(...t.weather.map(w=>w.mx)))}°C</p>}
         </div>
         {!shared&&<button onClick={e=>{e.stopPropagation();onDel(t);}} aria-label="מחק טיול" style={{background:"none",border:"none",color:C.td,cursor:"pointer",padding:6}}><I n="trash" s={16}/></button>}
@@ -375,6 +422,8 @@ function CreateTrip({user,onBack,onCreate,groups}){
   const[showG,setShowG]=useState(false);const[weather,setW]=useState(null);const[wL,setWL]=useState(false);const[wE,setWE]=useState("");
   const[geo,setGeo]=useState(null);const[acts,setActs]=useState(null);const[actL,setActL]=useState(false);const[creating,setCreating]=useState(false);
   const dt=useRef(null);const geoRef=useRef(null);
+  /* Latest form + request counters, so slow geocode/weather/AI replies for an older destination are ignored */
+  const fRef=useRef(f);fRef.current=f;const seq=useRef(0);const wSeq=useRef(0);
   useEffect(()=>()=>clearTimeout(dt.current),[]);
 
   const upd=(k,v)=>{
@@ -382,12 +431,13 @@ function CreateTrip({user,onBack,onCreate,groups}){
     if(k==="endDate"&&nf.startDate&&v&&v<nf.startDate){showToast("תאריך סיום חייב להיות אחרי תאריך התחלה","error");return;}
     if(k==="startDate"&&nf.endDate&&nf.endDate<v){nf={...nf,endDate:""};}
     sF(nf);
-    if(k==="destination"&&v.length>2){clearTimeout(dt.current);dt.current=setTimeout(()=>doGeo(v,nf),800);}
+    if(k==="destination"){clearTimeout(dt.current);seq.current++;wSeq.current++;geoRef.current=null;setGeo(null);setActs(null);setActL(false);setW(null);setWL(false);setWE("");if(v.trim().length>2)dt.current=setTimeout(()=>doGeo(v.trim()),800);}
     if((k==="startDate"||k==="endDate")&&nf.startDate&&nf.destination)setTimeout(()=>doW(nf),300);
   };
 
-  const doGeo=async(dest,nf)=>{setGeo(null);setActs(null);try{const g=await geocode(dest);if(g){setGeo(g);geoRef.current=g;if(getApiKey()){setActL(true);try{setActs(await getActivities(dest,TT.find(t=>t.id===(nf||f).type)?.label));}catch(e){console.warn("Activities:",e.message);}setActL(false);}if((nf||f).startDate)doW(nf||f,g);}}catch(e){console.warn("Geocode:",e.message);}};
-  const doW=async(nf,g)=>{setWL(true);setWE("");setW(null);try{const loc=g||geoRef.current||await geocode(nf.destination);if(!loc){setWE("לא נמצא מיקום");setWL(false);return;}if(!geoRef.current){setGeo(loc);geoRef.current=loc;}const maxD=new Date(Date.now()+16*864e5).toISOString().split("T")[0];if(nf.startDate>maxD){setWE("התאריך רחוק מ-16 יום — AI יעריך עונתית");setWL(false);return;}const ed=nf.endDate&&nf.endDate<=maxD?nf.endDate:nf.endDate>maxD?maxD:nf.startDate;const w=await fetchW(loc.lat,loc.lon,nf.startDate,ed);if(w)setW(w);else setWE("לא ניתן לטעון תחזית");}catch(e){setWE("שגיאה: "+e.message);}setWL(false);};
+  const doGeo=async(dest)=>{const my=++seq.current;try{const g=await geocode(dest);if(my!==seq.current||!g)return;setGeo(g);geoRef.current=g;const cur=fRef.current;if(cur.startDate)doW(cur,g);if(getApiKey()){setActL(true);try{const a=await getActivities(dest,TT.find(t=>t.id===cur.type)?.label);if(my===seq.current)setActs(a);}catch(e){console.warn("Activities:",e.message);}if(my===seq.current)setActL(false);}}catch(e){console.warn("Geocode:",e.message);}};
+  /* Open-Meteo serves today + 15 days; asking beyond that fails the whole request */
+  const doW=async(nf,g)=>{const my=++wSeq.current;setWL(true);setWE("");setW(null);try{const loc=g||geoRef.current||await geocode(nf.destination);if(my!==wSeq.current)return;if(!loc){setWE("לא נמצא מיקום");setWL(false);return;}if(!geoRef.current){setGeo(loc);geoRef.current=loc;}const maxD=new Date(Date.now()+15*864e5).toISOString().split("T")[0];if(nf.startDate>maxD){setWE("התאריך רחוק מ-16 יום — עדיין אין תחזית");setWL(false);return;}const ed=nf.endDate?(nf.endDate>maxD?maxD:nf.endDate):nf.startDate;const w=await fetchW(loc.lat,loc.lon,nf.startDate,ed);if(my!==wSeq.current)return;if(w)setW(w);else setWE("לא ניתן לטעון תחזית");}catch(e){if(my===wSeq.current)setWE("שגיאה: "+e.message);}if(my===wSeq.current)setWL(false);};
 
   const addP=()=>sF(p=>({...p,participants:[...p.participants,{id:uid(),name:"",isChild:false,age:""}]}));
   const updP=(id,k,v)=>sF(p=>({...p,participants:p.participants.map(x=>x.id===id?{...x,[k]:v}:x)}));
@@ -438,7 +488,7 @@ function CreateTrip({user,onBack,onCreate,groups}){
       {(wL||weather||wE)&&(<div className="fadeIn" style={{background:C.ss,border:"1px solid rgba(56,189,248,0.2)",borderRadius:12,padding:12,marginBottom:16}}>
         {wL&&<div style={{display:"flex",alignItems:"center",gap:8,fontSize:13,color:C.sk}}>{spin} טוען תחזית...</div>}
         {wE&&<p style={{fontSize:12,color:C.am}}>⚠️ {wE}</p>}
-        {weather&&(<div><p style={{fontSize:13,fontWeight:600,color:C.sk,marginBottom:8}}>🌤️ תחזית מזג אוויר</p><div style={{display:"flex",gap:8,overflowX:"auto",paddingBottom:4}}>{weather.map((d,i)=>(<div key={i} style={{minWidth:80,textAlign:"center",background:C.s,borderRadius:10,padding:"8px 6px",flexShrink:0}}><div style={{fontSize:10,color:C.tm}}>{new Date(d.date).toLocaleDateString("he",{weekday:"short",day:"numeric",month:"numeric"})}</div><div style={{fontSize:20,margin:"4px 0"}}>{(WMO[d.code]||"🌡️").split(" ")[0]}</div><div style={{fontSize:13,fontWeight:600}}>{Math.round(d.mn)}°-{Math.round(d.mx)}°</div>{d.rain>0&&<div style={{fontSize:10,color:C.sk}}>💧{d.rain}מ"מ</div>}</div>))}</div><p style={{fontSize:11,color:C.tm,marginTop:6,textAlign:"center"}}>{wSum(weather)}</p></div>)}
+        {weather&&(<div><p style={{fontSize:13,fontWeight:600,color:C.sk,marginBottom:8}}>🌤️ תחזית מזג אוויר</p><div style={{display:"flex",gap:8,overflowX:"auto",paddingBottom:4}}>{weather.map((d,i)=>(<div key={i} style={{minWidth:80,textAlign:"center",background:C.s,borderRadius:10,padding:"8px 6px",flexShrink:0}}><div style={{fontSize:10,color:C.tm}}>{fmtD(d.date,{weekday:"short",day:"numeric",month:"numeric"})}</div><div style={{fontSize:20,margin:"4px 0"}}>{(WMO[d.code]||"🌡️").split(" ")[0]}</div><div style={{fontSize:13,fontWeight:600}}>{Math.round(d.mn)}°-{Math.round(d.mx)}°</div>{d.rain>0&&<div style={{fontSize:10,color:C.sk}}>💧{d.rain}מ"מ</div>}</div>))}</div><p style={{fontSize:11,color:C.tm,marginTop:6,textAlign:"center"}}>{wSum(weather)}</p></div>)}
       </div>)}
 
       <div style={{marginBottom:20}}><label style={lbl}>רמת ציוד</label><div style={{display:"flex",gap:8}}>{GL.map(g=>(<button key={g.id} onClick={()=>upd("gearLevel",g.id)} style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",gap:4,padding:"12px 6px",background:f.gearLevel===g.id?C.as:C.s,border:`1px solid ${f.gearLevel===g.id?C.a:C.bd}`,borderRadius:12,cursor:"pointer",color:f.gearLevel===g.id?C.a:C.tm,fontFamily:"inherit"}}><span style={{fontSize:22}}>{g.icon}</span><span style={{fontSize:13,fontWeight:600}}>{g.label}</span><span style={{fontSize:10,textAlign:"center"}}>{g.d}</span></button>))}</div></div>
@@ -463,98 +513,102 @@ function CreateTrip({user,onBack,onCreate,groups}){
 }
 
 /* ===== TRIP VIEW (with real-time listener) ===== */
-function TripView({user,tripId,tab,setTab,onSave,onBack}){
+function TripView({user,tripId,tab,setTab,onBack,onGone}){
   const[trip,setTrip]=useState(null);
   const[ni,setNI]=useState("");const[nc,setNC]=useState("");
-  const[sf,setSF]=useState({day:"",title:"",notes:""});
   const[aiItems,setAI]=useState([]);const[aiL,setAIL]=useState(false);
   const[filter,setFi]=useState("all");const[actL2,setActL2]=useState(false);
   const[editCell,setEC]=useState(null);const[customTxt,setCT]=useState("");
   const[newPlace,setNP]=useState("");const[geoL,setGeoL]=useState(false);
   const[assignMode,setAM]=useState(null);/* place id being assigned */
   const[calL,setCalL]=useState(false);
-  const[sugg,setSugg]=useState([]);const searchTimer=useRef(null);const[showMap,setShowMap]=useState(true);
+  const[sugg,setSugg]=useState([]);const searchTimer=useRef(null);const searchSeq=useRef(0);const[showMap,setShowMap]=useState(true);
   const[showShare,setShowShare]=useState(false);
   const[shareEmail,setShareEmail]=useState("");
   const[shareMsg,setShareMsg]=useState("");
 
-  /* Real-time listener for this specific trip */
+  /* Real-time listener for this specific trip. If the trip is deleted or we lose access, leave the screen. */
   useEffect(()=>{
     return db.collection("trips").doc(tripId).onSnapshot(snap=>{
       if(snap.exists)setTrip({id:snap.id,...snap.data()});
-    });
+      else if(!snap.metadata.fromCache){showToast("הטיול נמחק או שאינו זמין עוד","error");onGone();}
+    },err=>{console.error(err);showToast("אין גישה לטיול הזה","error");onGone();});
   },[tripId]);
+  useEffect(()=>()=>clearTimeout(searchTimer.current),[]);
 
   if(!trip)return bigSpin;
   const isOwner=trip.ownerUid===user.uid;
+  const gear=trip.gear||[];
   const ti=TT.find(t=>t.id===trip.type);const li=GL.find(g=>g.id===trip.gearLevel);
-  const sv=t=>onSave(t);
+  /* Save only the top-level fields that changed, so two people editing different parts
+     of a shared trip (e.g. gear vs. meals) don't overwrite each other's work. */
+  const sv=t=>{const ch={};Object.keys(t).forEach(k=>{if(k!=="id"&&t[k]!==trip[k])ch[k]=t[k];});if(!Object.keys(ch).length)return;db.collection("trips").doc(trip.id).update(ch).catch(e=>{console.error(e);showToast("שגיאה בשמירה: "+(e.code||e.message),"error");});};
 
-  const toggle=id=>sv({...trip,gear:trip.gear.map(g=>g.id===id?{...g,packed:!g.packed}:g)});
-  const addG=()=>{if(!ni.trim())return;sv({...trip,gear:[...trip.gear,{id:uid(),name:ni.trim(),category:nc.trim()||"כללי",packed:false,isAI:false}]});setNI("");setNC("");};
-  const rmG=id=>sv({...trip,gear:trip.gear.filter(g=>g.id!==id)});
+  const toggle=id=>sv({...trip,gear:gear.map(g=>g.id===id?{...g,packed:!g.packed}:g)});
+  const addG=()=>{if(!ni.trim())return;sv({...trip,gear:[...gear,{id:uid(),name:ni.trim(),category:nc.trim()||"כללי",packed:false,isAI:false}]});setNI("");setNC("");};
+  const rmG=id=>sv({...trip,gear:gear.filter(g=>g.id!==id)});
 
-  const doAI=async()=>{if(!getApiKey()){showToast("הגדר מפתח Gemini API בהגדרות ⚙️","error");return;}setAIL(true);setAI([]);try{const res=await getAIGear(trip,trip.weather);setAI(res);showToast(`נמצאו ${res.length} המלצות ציוד`,"success");}catch(e){showToast("שגיאת AI: "+e.message,"error");}setAIL(false);};
-  const addOne=item=>{sv({...trip,gear:[...trip.gear,{id:uid(),name:item.name,category:item.category,packed:false,isAI:true,reason:item.reason}]});setAI(p=>p.filter(i=>i.name!==item.name));};
-  const addAll=()=>{const ng=aiItems.filter(i=>!trip.gear.find(g=>g.name===i.name)).map(i=>({id:uid(),name:i.name,category:i.category,packed:false,isAI:true,reason:i.reason}));sv({...trip,gear:[...trip.gear,...ng]});setAI([]);};
-  const addS=()=>{if(!sf.day||!sf.title)return;sv({...trip,schedule:[...(trip.schedule||[]),{id:uid(),...sf}]});setSF({day:"",title:"",notes:""});};
-  const rmS=id=>sv({...trip,schedule:trip.schedule.filter(s=>s.id!==id)});
+  const aiGear=i=>({id:uid(),name:i.name,category:i.category||"כללי",packed:false,isAI:true,reason:i.reason||""});
+  const doAI=async()=>{if(!getApiKey()){showToast("הגדר מפתח Gemini API בהגדרות ⚙️","error");return;}setAIL(true);setAI([]);try{const res=(await getAIGear(trip,trip.weather)).filter(i=>!gear.find(g=>g.name===i.name));setAI(res);showToast(`נמצאו ${res.length} המלצות ציוד`,"success");}catch(e){showToast("שגיאת AI: "+e.message,"error");}setAIL(false);};
+  const addOne=item=>{sv({...trip,gear:[...gear,aiGear(item)]});setAI(p=>p.filter(i=>i.name!==item.name));};
+  const addAll=()=>{const ng=aiItems.filter(i=>!gear.find(g=>g.name===i.name)).map(aiGear);sv({...trip,gear:[...gear,...ng]});setAI([]);};
   const fetchActs=async()=>{if(!getApiKey()){showToast("הגדר מפתח Gemini API בהגדרות ⚙️","error");return;}setActL2(true);try{const acts=await getActivities(trip.destination,TT.find(t=>t.id===trip.type)?.label);sv({...trip,activities:acts});showToast("נמצאו "+acts.length+" פעילויות!","success");}catch(e){showToast("שגיאה: "+e.message,"error");}setActL2(false);};
 
-  /* Place search with suggestions */
-  /* Place search — Google Places → Nominatim → Gemini */
+  /* Place search — Google Places → Nominatim → Gemini.
+     Each search gets a sequence number; replies from an older search are dropped. */
   const searchPlaces=async(q)=>{
+    const my=++searchSeq.current;const put=l=>{if(my===searchSeq.current)setSugg(l);};
     const fbKey="AIzaSyCTEQVBH3D1CXXnNyYp4qq6PmUIIiNrwQY";
     /* Try Google Places (New) first */
     try{
       const r=await fetch("https://places.googleapis.com/v1/places:searchText",{method:"POST",headers:{"Content-Type":"application/json","X-Goog-Api-Key":fbKey,"X-Goog-FieldMask":"places.displayName,places.location,places.formattedAddress,places.types"},body:JSON.stringify({textQuery:q,languageCode:"he",maxResultCount:5})});
-      if(r.ok){const d=await r.json();if(d.places?.length){setSugg(d.places.map(p=>({name:p.displayName?.text||q,display:p.formattedAddress||"",lat:p.location?.latitude,lon:p.location?.longitude,src:"google"})));return;}}
+      if(r.ok){const d=await r.json();if(d.places?.length){put(d.places.map(p=>({name:p.displayName?.text||q,display:p.formattedAddress||"",lat:p.location?.latitude??null,lon:p.location?.longitude??null,src:"google"})));return;}}
     }catch(e){console.warn("Places API:",e.message);}
+    if(my!==searchSeq.current)return;
     /* Fallback: Nominatim */
     try{
-      const r=await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=5&accept-language=he`,{headers:{"User-Agent":"TripKit/4.2"}});
-      const d=await r.json();
-      if(d.length){setSugg(d.map(p=>({name:p.display_name.split(",")[0].trim(),display:p.display_name.split(",").slice(1,3).join(",").trim(),lat:parseFloat(p.lat),lon:parseFloat(p.lon),src:"osm"})));return;}
+      const r=await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=5&accept-language=he`);
+      const d=r.ok?await r.json():[];
+      if(d.length){put(d.map(p=>({name:p.display_name.split(",")[0].trim(),display:p.display_name.split(",").slice(1,3).join(",").trim(),lat:parseFloat(p.lat),lon:parseFloat(p.lon),src:"osm"})));return;}
     }catch{}
+    if(my!==searchSeq.current)return;
     /* Last resort: Gemini AI */
     if(getApiKey()){
       try{
         const t=await callAI(`מצא את המקום "${q}". החזר JSON בלבד ללא markdown:\n[{"name":"שם המקום","address":"כתובת/אזור","lat":0.0,"lon":0.0}]\nאם לא מוכר, החזר מערך ריק []`);
-        const res=safeJSON(t);
-        if(res.length)setSugg(res.map(p=>({name:p.name,display:p.address||"",lat:p.lat||null,lon:p.lon||null,src:"ai"})));
-        else setSugg([]);
-      }catch{setSugg([]);}
-    }else setSugg([]);
+        put(safeJSON(t).filter(p=>p&&p.name).map(p=>({name:p.name,display:p.address||"",lat:p.lat||null,lon:p.lon||null,src:"ai"})));
+      }catch{put([]);}
+    }else put([]);
   };
-  const pickSugg=(s)=>{const place={id:uid(),name:s.name,lat:s.lat,lon:s.lon,country:s.display};sv({...trip,places:[...(trip.places||[]),place]});setNP("");setSugg([]);showToast(`📍 ${s.name} (${s.display}) נוסף`,"success");};
+  const pickSugg=(s)=>{searchSeq.current++;clearTimeout(searchTimer.current);const place={id:uid(),name:s.name,lat:s.lat??null,lon:s.lon??null,country:s.display||""};sv({...trip,places:[...(trip.places||[]),place]});setNP("");setSugg([]);showToast(`📍 ${s.name}${s.display?` (${s.display})`:""} נוסף`,"success");};
 
   /* Places management */
   const addPlace=async()=>{if(!newPlace.trim()||geoL)return;setGeoL(true);
     try{const g=await geocode(newPlace);const place={id:uid(),name:newPlace.trim(),lat:g?.lat||null,lon:g?.lon||null,country:g?.country||""};
     sv({...trip,places:[...(trip.places||[]),place]});setNP("");showToast(`📍 ${place.name} נוסף`,"success");}catch{sv({...trip,places:[...(trip.places||[]),{id:uid(),name:newPlace.trim(),lat:null,lon:null}]});setNP("");}setGeoL(false);};
   const rmPlace=id=>{sv({...trip,places:(trip.places||[]).filter(p=>p.id!==id),itinerary:Object.fromEntries(Object.entries(trip.itinerary||{}).map(([d,v])=>([d,{...v,placeIds:(v.placeIds||[]).filter(x=>x!==id)}])))});};
-  const assignPlace=(placeId,day)=>{const itin={...(trip.itinerary||{})};if(!itin[day])itin[day]={placeIds:[],accom:{type:"",name:""},transport:"car"};if(!itin[day].placeIds)itin[day].placeIds=[];if(!itin[day].placeIds.includes(placeId))itin[day].placeIds=[...itin[day].placeIds,placeId];sv({...trip,itinerary:itin});setAM(null);showToast("✅ שובץ","success");};
+  const assignPlace=(placeId,day)=>{const cur=(trip.itinerary||{})[day]||{placeIds:[],accom:{type:"",name:""},transport:"car"};const ids=cur.placeIds||[];sv({...trip,itinerary:{...(trip.itinerary||{}),[day]:{...cur,placeIds:ids.includes(placeId)?ids:[...ids,placeId]}}});setAM(null);showToast("✅ שובץ","success");};
   const unassignPlace=(placeId,day)=>{const itin={...(trip.itinerary||{})};if(itin[day])itin[day]={...itin[day],placeIds:(itin[day].placeIds||[]).filter(x=>x!==placeId)};sv({...trip,itinerary:itin});};
   const setDayProp=(day,key,val)=>{const itin={...(trip.itinerary||{})};if(!itin[day])itin[day]={placeIds:[],accom:{type:"",name:""},transport:"car"};itin[day]={...itin[day],[key]:val};sv({...trip,itinerary:itin});};
-  const optimizeDay=(day)=>{const itin={...(trip.itinerary||{})};if(!itin[day]?.placeIds?.length)return;const dayPlaces=itin[day].placeIds.map(id=>(trip.places||[]).find(p=>p.id===id)).filter(p=>p?.lat);if(dayPlaces.length<2)return;const sorted=optimizeRoute(dayPlaces);itin[day]={...itin[day],placeIds:sorted.map(p=>p.id)};sv({...trip,itinerary:itin});showToast("🗺️ מסלול מותאם!","success");};
-  const doCalSync=async()=>{setCalL(true);try{const n=await syncToCalendar(trip);showToast(`📅 ${n} ימים סונכרנו ליומן גוגל`,"success");}catch(e){showToast("שגיאת יומן: "+e.message,"error");}setCalL(false);};
+  /* Reorders only the places that have coordinates; places without a location keep their spot at the end of the day */
+  const optimizeDay=(day)=>{const itin={...(trip.itinerary||{})};const all=(itin[day]?.placeIds||[]).map(id=>(trip.places||[]).find(p=>p.id===id)).filter(Boolean);const geoP=all.filter(p=>p.lat&&p.lon);if(geoP.length<3){showToast("צריך לפחות 3 מקומות עם מיקום כדי לסדר מסלול","info");return;}const sorted=optimizeRoute(geoP);itin[day]={...itin[day],placeIds:[...sorted.map(p=>p.id),...all.filter(p=>!(p.lat&&p.lon)).map(p=>p.id)]};sv({...trip,itinerary:itin});showToast("🗺️ מסלול מותאם!","success");};
+  const doCalSync=async()=>{setCalL(true);const renew=()=>requestGToken({prompt:"",login_hint:user.email});try{let token=validGToken()||await renew();let n;try{n=await syncToCalendar(trip,token);}catch(e){if(e.code!==401)throw e;clearGToken();token=await renew();n=await syncToCalendar(trip,token);}showToast(`📅 ${n} ימים סונכרנו ליומן גוגל`,"success");}catch(e){showToast("שגיאת יומן: "+e.message,"error");}setCalL(false);};
 
   /* SHARING */
   const doShare=async()=>{
-    if(!shareEmail.trim()||!shareEmail.includes("@"))return;
+    if(!isOwner)return;
     const em=shareEmail.trim().toLowerCase();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){setShareMsg("כתובת אימייל לא תקינה");return;}
     if(trip.memberEmails?.includes(em)){setShareMsg("כבר משותף!");return;}
-    const updated=[...(trip.memberEmails||[]),em];
-    await db.collection("trips").doc(trip.id).update({memberEmails:updated});
     setShareEmail("");setShareMsg(`✅ שותף עם ${em}`);
+    db.collection("trips").doc(trip.id).update({memberEmails:firebase.firestore.FieldValue.arrayUnion(em)}).catch(e=>{console.error(e);setShareMsg("שגיאה בשיתוף: "+(e.code||e.message));});
   };
-  const rmShare=async em=>{
-    if(em===trip.ownerEmail)return;
-    const updated=trip.memberEmails.filter(e=>e!==em);
-    await db.collection("trips").doc(trip.id).update({memberEmails:updated});
+  const rmShare=em=>{
+    if(!isOwner||em===trip.ownerEmail)return;
+    db.collection("trips").doc(trip.id).update({memberEmails:firebase.firestore.FieldValue.arrayRemove(em)}).catch(e=>{console.error(e);showToast("שגיאה בהסרת שיתוף: "+(e.code||e.message),"error");});
   };
 
-  const fG=filter==="packed"?trip.gear.filter(g=>g.packed):filter==="unpacked"?trip.gear.filter(g=>!g.packed):trip.gear;
+  const fG=filter==="packed"?gear.filter(g=>g.packed):filter==="unpacked"?gear.filter(g=>!g.packed):gear;
   const pC=trip.gear?.filter(g=>g.packed).length||0,tC=trip.gear?.length||0,pr=tC?Math.round(pC/tC*100):0;
   const grouped={};fG.forEach(i=>{if(!grouped[i.category])grouped[i.category]=[];grouped[i.category].push(i);});
   const tbS=a=>({flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:6,padding:"10px 8px",background:a?C.as:"none",border:"none",color:a?C.a:C.tm,fontSize:13,fontWeight:500,cursor:"pointer",borderRadius:10,fontFamily:"inherit"});
@@ -574,10 +628,10 @@ function TripView({user,tripId,tab,setTab,onSave,onBack}){
         <p style={{fontSize:13,color:C.tm,marginBottom:12}}>הוסף אנשים לפי כתובת Gmail — הם יראו ויוכלו לערוך את הטיול בזמן אמת</p>
         <div style={{display:"flex",gap:8,marginBottom:12}}>
           <input style={{...inp,flex:1,marginBottom:0}} placeholder="email@gmail.com" value={shareEmail} onChange={e=>setShareEmail(e.target.value)} onKeyDown={e=>e.key==="Enter"&&doShare()} dir="ltr"/>
-          <button onClick={doShare} disabled={!isOwner} style={{background:C.a,color:"#fff",border:"none",borderRadius:10,padding:"0 16px",fontSize:14,fontWeight:600,cursor:"pointer",fontFamily:"inherit"}}>הוסף</button>
+          <button onClick={doShare} disabled={!isOwner} style={{background:C.a,color:"#fff",border:"none",borderRadius:10,padding:"0 16px",fontSize:14,fontWeight:600,cursor:isOwner?"pointer":"not-allowed",fontFamily:"inherit",opacity:isOwner?1:.5}}>הוסף</button>
         </div>
         {!isOwner&&<p style={{fontSize:12,color:C.am,marginBottom:8}}>⚠️ רק יוצר הטיול יכול לשתף</p>}
-        {shareMsg&&<p style={{fontSize:13,color:C.g,marginBottom:8}}>{shareMsg}</p>}
+        {shareMsg&&<p style={{fontSize:13,color:shareMsg.startsWith("✅")?C.g:C.am,marginBottom:8}}>{shareMsg}</p>}
         <div style={{borderTop:`1px solid ${C.bd}`,paddingTop:12}}>
           <p style={{fontSize:12,fontWeight:600,color:C.tm,marginBottom:8}}>משתתפים בשיתוף:</p>
           {(trip.memberEmails||[]).map(em=>(<div key={em} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 0",borderBottom:`1px solid ${C.bd}`}}>
@@ -592,14 +646,14 @@ function TripView({user,tripId,tab,setTab,onSave,onBack}){
     {/* META */}
     <div style={{display:"flex",flexWrap:"wrap",gap:8,padding:"0 4px 8px"}}>
       <span style={{fontSize:12,background:C.s2,padding:"5px 10px",borderRadius:20,color:C.tm}}>📍 {trip.destination}</span>
-      <span style={{fontSize:12,background:C.s2,padding:"5px 10px",borderRadius:20,color:C.tm}}>📅 {trip.startDate}</span>
+      <span style={{fontSize:12,background:C.s2,padding:"5px 10px",borderRadius:20,color:C.tm}}>📅 {fmtRange(trip.startDate,trip.endDate)}</span>
       <span style={{fontSize:12,background:C.s2,padding:"5px 10px",borderRadius:20,color:C.tm}}>{li?.icon} {li?.label}</span>
       <span style={{fontSize:12,background:C.s2,padding:"5px 10px",borderRadius:20,color:C.tm}}>👥 {trip.participants?.length}</span>
       {trip.mapsUrl&&<a href={trip.mapsUrl} target="_blank" rel="noopener" style={{fontSize:12,background:C.as,padding:"5px 10px",borderRadius:20,color:C.a,textDecoration:"none"}}>📍 מפה</a>}
     </div>
 
     {/* WEATHER STRIP */}
-    {trip.weather?.length>0&&(<div style={{background:C.ss,border:"1px solid rgba(56,189,248,0.15)",borderRadius:10,padding:"8px 12px",marginBottom:8}}><div style={{display:"flex",gap:6,overflowX:"auto",paddingBottom:2}}>{trip.weather.map((d,i)=>(<div key={i} style={{textAlign:"center",minWidth:52,flexShrink:0}}><div style={{fontSize:9,color:C.tm}}>{new Date(d.date).toLocaleDateString("he",{weekday:"short"})}</div><div style={{fontSize:16}}>{(WMO[d.code]||"🌡️").split(" ")[0]}</div><div style={{fontSize:11,fontWeight:600}}>{Math.round(d.mn)}°-{Math.round(d.mx)}°</div></div>))}</div></div>)}
+    {trip.weather?.length>0&&(<div style={{background:C.ss,border:"1px solid rgba(56,189,248,0.15)",borderRadius:10,padding:"8px 12px",marginBottom:8}}><div style={{display:"flex",gap:6,overflowX:"auto",paddingBottom:2}}>{trip.weather.map((d,i)=>(<div key={i} style={{textAlign:"center",minWidth:52,flexShrink:0}}><div style={{fontSize:9,color:C.tm}}>{fmtD(d.date,{weekday:"short"})}</div><div style={{fontSize:16}}>{(WMO[d.code]||"🌡️").split(" ")[0]}</div><div style={{fontSize:11,fontWeight:600}}>{Math.round(d.mn)}°-{Math.round(d.mx)}°</div></div>))}</div></div>)}
 
     {/* PROGRESS */}
     <div style={{padding:"12px 4px 8px"}}><div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}><span style={{fontSize:13,color:C.tm}}>התקדמות אריזה</span><span style={{fontSize:14,fontWeight:700,color:C.a}}>{pr}%</span></div><div style={{height:8,background:C.s2,borderRadius:8,overflow:"hidden"}}><div style={{height:"100%",borderRadius:8,width:`${pr}%`,background:pr===100?C.g:pr>50?C.am:C.r,transition:"width .4s"}}/></div><p style={{fontSize:12,color:C.tm,marginTop:4,textAlign:"center"}}>{pC} מתוך {tC} נארזו</p></div>
@@ -647,8 +701,10 @@ function TripView({user,tripId,tab,setTab,onSave,onBack}){
         const assignedIds=new Set(Object.values(itin).flatMap(d=>d.placeIds||[]));
         const unassigned=places.filter(p=>!assignedIds.has(p.id));
         const colors=["#4f8cff","#ef4444","#22c55e","#f59e0b","#a78bfa","#fb923c","#38bdf8","#ec4899"];
-        const dayColors={};days.forEach((d,di)=>{(itin[d]?.placeIds||[]).forEach(id=>{dayColors[id]=colors[di%colors.length];});});
-        const allMapPlaces=places.filter(p=>p.lat).map(p=>{const di=days.findIndex(d=>(itin[d]?.placeIds||[]).includes(p.id));return{...p,day:di>=0?di+1:null};});
+        /* Map points in visiting order: day by day in itinerary order (numbered per day), then unassigned places */
+        const allMapPlaces=[];
+        days.forEach((d,di)=>(itin[d]?.placeIds||[]).forEach((id,pi)=>{const p=places.find(x=>x.id===id);if(p?.lat&&p?.lon)allMapPlaces.push({...p,day:di+1,ord:pi+1,color:colors[di%colors.length]});}));
+        unassigned.filter(p=>p.lat&&p.lon).forEach(p=>allMapPlaces.push({...p,day:null}));
         const totalDist=days.reduce((s,d)=>{const dps=(itin[d]?.placeIds||[]).map(id=>places.find(p=>p.id===id)).filter(p=>p?.lat);return s+routeDistance(dps);},0);
         const mealLabel=(m)=>{if(!m?.type)return null;const p=MEAL_PRESETS.find(x=>x.id===m.type);return m.type==="custom"?m.custom:p?p.icon+" "+p.label:null;};
         return(<>
@@ -663,7 +719,7 @@ function TripView({user,tripId,tab,setTab,onSave,onBack}){
           {/* MAP — collapsible */}
           {allMapPlaces.length>0&&(<div style={{marginBottom:12}}>
             <button onClick={()=>setShowMap(!showMap)} style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6,width:"100%",padding:8,background:C.s2,border:`1px solid ${C.bd}`,borderRadius:10,color:C.tm,fontSize:13,cursor:"pointer",fontFamily:"inherit",marginBottom:showMap?8:0}}>{showMap?"🗺️ הסתר מפה":"🗺️ הצג מפה"} ({allMapPlaces.length} נקודות)</button>
-            {showMap&&<MapView places={allMapPlaces} dayColors={dayColors}/>}
+            {showMap&&<MapView places={allMapPlaces}/>}
             <div style={{display:"flex",gap:8,marginTop:6,justifyContent:"center",flexWrap:"wrap"}}>
               {allMapPlaces.length>1&&<a href={gmapsDirections(allMapPlaces)} target="_blank" rel="noopener" style={{fontSize:12,color:C.a,textDecoration:"none",padding:"4px 10px",background:C.as,borderRadius:8}}>📍 פתח מסלול מלא ב-Google Maps</a>}
               {totalDist>0&&<span style={{fontSize:12,color:C.tm,padding:"4px 10px"}}>📏 ~{totalDist} ק"מ סה"כ</span>}
@@ -674,7 +730,7 @@ function TripView({user,tripId,tab,setTab,onSave,onBack}){
           <div style={{marginBottom:14,position:"relative"}}>
             <div style={{fontSize:13,fontWeight:600,color:C.tm,marginBottom:6}}>📍 הוסף מקום למאגר</div>
             <div style={{display:"flex",gap:8}}>
-              <input style={{...inp,flex:1,marginBottom:0}} placeholder="חפש מקום, עיר, או אטרקציה..." value={newPlace} onChange={e=>{setNP(e.target.value);clearTimeout(searchTimer.current);if(e.target.value.length>2)searchTimer.current=setTimeout(()=>searchPlaces(e.target.value),600);else setSugg([]);}} onKeyDown={e=>{if(e.key==="Enter"&&sugg.length>0)pickSugg(sugg[0]);else if(e.key==="Enter"&&newPlace.trim())addPlace();}}/>
+              <input style={{...inp,flex:1,marginBottom:0}} placeholder="חפש מקום, עיר, או אטרקציה..." value={newPlace} onChange={e=>{setNP(e.target.value);clearTimeout(searchTimer.current);const q=e.target.value.trim();if(q.length>2)searchTimer.current=setTimeout(()=>searchPlaces(q),600);else{searchSeq.current++;setSugg([]);}}} onKeyDown={e=>{if(e.key==="Enter"&&sugg.length>0)pickSugg(sugg[0]);else if(e.key==="Enter"&&newPlace.trim())addPlace();}}/>
               <button onClick={()=>sugg.length>0?pickSugg(sugg[0]):addPlace()} disabled={geoL||!newPlace.trim()} style={{background:C.a,color:"#fff",border:"none",borderRadius:10,padding:"0 16px",fontSize:14,cursor:"pointer",fontFamily:"inherit",opacity:!newPlace.trim()?.5:1}}>{geoL?spin:"+"}</button>
             </div>
             {sugg.length>0&&(<div style={{position:"absolute",top:"100%",left:0,right:0,background:C.s,border:`1px solid ${C.bd}`,borderRadius:10,marginTop:4,zIndex:50,overflow:"hidden",boxShadow:"0 8px 24px rgba(0,0,0,0.4)"}}>
@@ -701,7 +757,7 @@ function TripView({user,tripId,tab,setTab,onSave,onBack}){
             const dayItin=itin[day]||{placeIds:[],accom:{type:"",name:""},transport:"car"};
             const dayPlaces=(dayItin.placeIds||[]).map(id=>places.find(p=>p.id===id)).filter(Boolean);
             const dayDist=routeDistance(dayPlaces.filter(p=>p.lat));
-            const dayName=new Date(day).toLocaleDateString("he",{weekday:"long",day:"numeric",month:"numeric"});
+            const dayName=fmtD(day,{weekday:"long",day:"numeric",month:"numeric"});
             const dm=meals[day]||{};
             const mealSummary=[mealLabel(dm.breakfast),mealLabel(dm.lunch),mealLabel(dm.dinner)].filter(Boolean);
             return(<div key={day} className="fadeIn" style={{background:assignMode?C.as:C.s,borderRadius:14,padding:14,marginBottom:10,border:`1px solid ${assignMode?C.a:C.bd}`,borderRight:`4px solid ${colors[di%colors.length]}`,cursor:assignMode?"pointer":"default",transition:"all .2s"}} onClick={()=>{if(assignMode)assignPlace(assignMode,day);}}>
@@ -715,7 +771,7 @@ function TripView({user,tripId,tab,setTab,onSave,onBack}){
                 {dayPlaces.map((p,pi)=>(<div key={p.id} style={{display:"flex",alignItems:"center",gap:8,padding:"6px 8px",background:C.s2,borderRadius:8,marginBottom:4}}>
                   <span style={{fontSize:12,fontWeight:700,color:colors[di%colors.length],width:20,textAlign:"center"}}>{pi+1}</span>
                   <span style={{fontSize:13,flex:1}}>{p.name}</span>
-                  {p.lat&&pi>0&&<span style={{fontSize:10,color:C.tm}}>{Math.round(haversine(dayPlaces[pi-1],p))}km</span>}
+                  {pi>0&&p.lat&&dayPlaces[pi-1].lat?<span style={{fontSize:10,color:C.tm}}>{Math.round(haversine(dayPlaces[pi-1],p))} ק"מ</span>:null}
                   <button onClick={e=>{e.stopPropagation();unassignPlace(p.id,day);}} aria-label="הסר מיום" style={{background:"none",border:"none",color:C.td,cursor:"pointer",fontSize:11,padding:2}}>✕</button>
                 </div>))}
                 <div style={{display:"flex",gap:6,marginTop:4}}>
@@ -759,7 +815,7 @@ function TripView({user,tripId,tab,setTab,onSave,onBack}){
             <span style={{fontSize:12,color:C.tm}}>{filled}/{total} מתוכנן</span>
           </div>
           {days.map((day,di)=>{
-            const dayName=new Date(day).toLocaleDateString("he",{weekday:"long",day:"numeric",month:"numeric"});
+            const dayName=fmtD(day,{weekday:"long",day:"numeric",month:"numeric"});
             return(<div key={day} className="fadeIn" style={{background:C.s,borderRadius:14,padding:14,marginBottom:10,border:`1px solid ${C.bd}`}}>
               <div style={{fontSize:13,fontWeight:700,color:C.a,marginBottom:10}}>📅 יום {di+1} — {dayName}</div>
               {MEALS.map(meal=>{
@@ -790,25 +846,19 @@ function TripView({user,tripId,tab,setTab,onSave,onBack}){
                   :(<div>
                     <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:6}}>
                       {MEAL_PRESETS.map(p=>(<button key={p.id} onClick={()=>{
-                        if(p.id==="restaurant"){setMeal(day,meal,"restaurant","",cur.area||trip.destination);setEC(cellKey+"_area");}
+                        if(p.id==="restaurant"){const area=cur.area||trip.destination;setMeal(day,meal,"restaurant","",area);setCT(area);setEC(cellKey+"_area2");}
                         else{setMeal(day,meal,p.id,"");setEC(null);}
                       }} style={{display:"flex",alignItems:"center",gap:4,padding:"6px 10px",background:cur.type===p.id?C.as:C.s2,border:`1px solid ${cur.type===p.id?C.a:C.bd}`,borderRadius:8,cursor:"pointer",fontSize:12,color:cur.type===p.id?C.a:C.tm,fontFamily:"inherit"}}><span>{p.icon}</span><span>{p.label}</span></button>))}
                     </div>
-                    {/* RESTAURANT AREA INPUT */}
-                    {editCell===cellKey+"_area"&&(<div className="fadeIn" style={{background:C.as,borderRadius:10,padding:10,marginBottom:6}}>
-                      <div style={{fontSize:12,fontWeight:600,color:C.a,marginBottom:6}}>📍 באיזה אזור תרצו לאכול?</div>
-                      <div style={{display:"flex",gap:6}}>
-                        <input style={{...inp,flex:1,marginBottom:0,fontSize:13}} placeholder={trip.destination} value={customTxt||cur.area||trip.destination} onChange={e=>setCT(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"){setMeal(day,meal,"restaurant","",customTxt||trip.destination);setEC(null);setCT("");}}}/>
-                        <button onClick={()=>{setMeal(day,meal,"restaurant","",customTxt||trip.destination);setEC(null);setCT("");}} style={{background:C.a,color:"#fff",border:"none",borderRadius:8,padding:"0 12px",fontSize:13,cursor:"pointer",fontFamily:"inherit"}}>✓</button>
-                      </div>
-                      <a href={mapsLink(customTxt||cur.area||trip.destination)} target="_blank" rel="noopener" style={{display:"inline-flex",alignItems:"center",gap:6,fontSize:12,color:C.a,textDecoration:"none",marginTop:6}}>🔍 חפש מסעדות ב-Google Maps</a>
-                    </div>)}
                     {/* FREE TEXT INPUT */}
-                    {editCell!==cellKey+"_area"&&(<div style={{display:"flex",gap:6}}>
+                    <div style={{display:"flex",gap:6}}>
                       <input style={{...inp,flex:1,marginBottom:0,fontSize:13}} placeholder="או כתוב משהו אחר..." value={editCell===cellKey?customTxt:""} onChange={e=>{setCT(e.target.value);setEC(cellKey);}} onKeyDown={e=>{if(e.key==="Enter"&&customTxt.trim()){setMeal(day,meal,"custom",customTxt.trim());setEC(null);setCT("");}}}/>
                       {customTxt.trim()&&editCell===cellKey&&<button onClick={()=>{setMeal(day,meal,"custom",customTxt.trim());setEC(null);setCT("");}} style={{background:C.a,color:"#fff",border:"none",borderRadius:8,padding:"0 12px",fontSize:12,cursor:"pointer",fontFamily:"inherit"}}>✓</button>}
-                    </div>)}
-                    {isEditing&&cur.type&&<button onClick={()=>setEC(null)} style={{background:"none",border:"none",color:C.tm,fontSize:11,cursor:"pointer",marginTop:4,fontFamily:"inherit"}}>ביטול</button>}
+                    </div>
+                    {isEditing&&cur.type&&<div style={{display:"flex",gap:14,marginTop:4}}>
+                      <button onClick={()=>{setEC(null);setCT("");}} style={{background:"none",border:"none",color:C.tm,fontSize:11,cursor:"pointer",fontFamily:"inherit"}}>ביטול</button>
+                      <button onClick={()=>{setMeal(day,meal,"","");setEC(null);setCT("");}} style={{background:"none",border:"none",color:C.r,fontSize:11,cursor:"pointer",fontFamily:"inherit"}}>נקה ארוחה</button>
+                    </div>}
                   </div>)}
                 </div>);
               })}
@@ -887,10 +937,11 @@ function GEdit({group,onBack,onSave}){
 }
 
 /* ===== TOAST ===== */
-const _toasts={set:null};
-function showToast(msg,type="info"){if(_toasts.set)_toasts.set(p=>[...p,{id:uid(),msg,type,ts:Date.now()}]);}
-function Toasts(){const[list,setList]=useState([]);_toasts.set=setList;useEffect(()=>{if(!list.length)return;const oldest=list[0];const t=setTimeout(()=>setList(p=>p.filter(x=>x.id!==oldest.id)),3500);return()=>clearTimeout(t);},[list]);
-  return(<div style={{position:"fixed",top:16,left:"50%",transform:"translateX(-50%)",zIndex:400,display:"flex",flexDirection:"column",gap:8,width:"90%",maxWidth:400,pointerEvents:"none"}}>{list.map(t=>(<div key={t.id} className="fadeIn" style={{padding:"12px 16px",borderRadius:12,fontSize:14,fontWeight:500,pointerEvents:"auto",textAlign:"center",background:t.type==="error"?"rgba(239,68,68,0.95)":t.type==="success"?"rgba(34,197,94,0.95)":"rgba(79,140,255,0.95)",color:"#fff",boxShadow:"0 4px 20px rgba(0,0,0,0.3)"}}>{t.msg}</div>))}</div>);
+/* Toasts raised before the <Toasts/> host is mounted (e.g. while the first data load is in flight) are queued */
+const _toasts={set:null,q:[]};
+function showToast(msg,type="info"){const t={id:uid(),msg,type,ts:Date.now()};if(_toasts.set)_toasts.set(p=>[...p,t]);else _toasts.q.push(t);}
+function Toasts(){const[list,setList]=useState([]);_toasts.set=setList;useEffect(()=>{if(_toasts.q.length){const q=_toasts.q;_toasts.q=[];setList(p=>[...p,...q]);}return()=>{_toasts.set=null;};},[]);useEffect(()=>{if(!list.length)return;const oldest=list[0];const t=setTimeout(()=>setList(p=>p.filter(x=>x.id!==oldest.id)),Math.max(300,3500-(Date.now()-oldest.ts)));return()=>clearTimeout(t);},[list]);
+  return(<div style={{position:"fixed",top:16,left:"50%",transform:"translateX(-50%)",zIndex:400,display:"flex",flexDirection:"column",gap:8,width:"90%",maxWidth:400,pointerEvents:"none"}} role="status" aria-live="polite">{list.map(t=>(<div key={t.id} className="fadeIn" style={{padding:"12px 16px",borderRadius:12,fontSize:14,fontWeight:500,pointerEvents:"auto",textAlign:"center",background:t.type==="error"?"rgba(239,68,68,0.95)":t.type==="success"?"rgba(34,197,94,0.95)":"rgba(79,140,255,0.95)",color:"#fff",boxShadow:"0 4px 20px rgba(0,0,0,0.3)"}}>{t.msg}</div>))}</div>);
 }
 
 /* ===== ERROR BOUNDARY ===== */
@@ -901,33 +952,30 @@ class ErrorBoundary extends React.Component{constructor(p){super(p);this.state={
 }
 
 /* ===== MAP VIEW ===== */
-function MapView({places,dayColors}){
-  const mapRef=useRef(null);const mapInst=useRef(null);
+function MapView({places}){
+  const mapRef=useRef(null);
+  /* `places` is a new array on every parent render; rebuild the map only when what it shows actually changes */
+  const sig=JSON.stringify(places.map(p=>[p.id,p.lat,p.lon,p.name,p.day,p.ord,p.color]));
   useEffect(()=>{
-    if(!mapRef.current)return;
+    if(!mapRef.current||!window.L)return;
     const pts=places.filter(p=>p.lat&&p.lon);
-    if(mapInst.current){mapInst.current.remove();mapInst.current=null;}
     if(!pts.length)return;
     const map=L.map(mapRef.current,{scrollWheelZoom:true,zoomControl:true});
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:'© OSM'}).addTo(map);
-    const colors=["#4f8cff","#ef4444","#22c55e","#f59e0b","#a78bfa","#fb923c","#38bdf8","#ec4899"];
-    const markers=[];
-    pts.forEach((p,i)=>{
-      const col=dayColors?.[p.id]||colors[i%colors.length];
-      const icon=L.divIcon({className:"",html:`<div style="width:28px;height:28px;border-radius:50%;background:${col};border:3px solid #fff;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,0.4)">${i+1}</div>`,iconSize:[28,28],iconAnchor:[14,14]});
-      const m=L.marker([p.lat,p.lon],{icon}).addTo(map).bindPopup(`<b>${p.name}</b>${p.day?`<br>יום ${p.day}`:""}`);
-      markers.push(m);
+    pts.forEach(p=>{
+      const col=p.color||"#8b90a0";
+      const icon=L.divIcon({className:"",html:`<div style="width:28px;height:28px;border-radius:50%;background:${col};border:3px solid #fff;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,0.4)">${p.ord||"•"}</div>`,iconSize:[28,28],iconAnchor:[14,14]});
+      /* Place names come from other users / external services — escape before putting them in popup HTML */
+      L.marker([p.lat,p.lon],{icon}).addTo(map).bindPopup(`<b>${esc(p.name)}</b><br>${p.day?`יום ${p.day}`:"טרם שובץ"}`);
     });
-    /* Draw route lines per day */
+    /* Route line per day, in visiting order, in the day's colour */
     const byDay={};pts.forEach(p=>{if(p.day){if(!byDay[p.day])byDay[p.day]=[];byDay[p.day].push(p);}});
-    Object.entries(byDay).forEach(([day,dps],di)=>{
-      if(dps.length>1){const latlngs=dps.map(p=>[p.lat,p.lon]);L.polyline(latlngs,{color:colors[di%colors.length],weight:3,opacity:0.7,dashArray:"8 4"}).addTo(map);}
+    Object.values(byDay).forEach(dps=>{
+      if(dps.length>1)L.polyline(dps.map(p=>[p.lat,p.lon]),{color:dps[0].color,weight:3,opacity:0.7,dashArray:"8 4"}).addTo(map);
     });
-    const bounds=L.latLngBounds(pts.map(p=>[p.lat,p.lon]));
-    map.fitBounds(bounds,{padding:[30,30],maxZoom:14});
-    mapInst.current=map;
-    return()=>{if(mapInst.current){mapInst.current.remove();mapInst.current=null;}};
-  },[places,dayColors]);
+    map.fitBounds(L.latLngBounds(pts.map(p=>[p.lat,p.lon])),{padding:[30,30],maxZoom:14});
+    return()=>map.remove();
+  },[sig]);
   return <div ref={mapRef} style={{width:"100%",height:280,borderRadius:14,overflow:"hidden",border:`1px solid ${C.bd}`}}/>;
 }
 
