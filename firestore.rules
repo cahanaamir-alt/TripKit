@@ -1,0 +1,64 @@
+rules_version = '2';
+
+// TripKit security rules.
+// Publish from Firebase Console → Firestore Database → Rules, or with `firebase deploy --only firestore:rules`.
+//
+// Trip access model (fields on /trips/{id}):
+//   ownerUid      – the creator; may do anything, including delete and manage sharing
+//   memberEmails  – everyone who can open the trip
+//   viewerEmails  – the subset of members who may only read
+//   shareToken    – secret of the invite link ("" = no active link); linkRole is "edit" or "view"
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null && request.auth.token.email != null; }
+    function me() { return request.auth.token.email; }
+
+    // Private per-user data: participant groups, gear templates
+    match /users/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    match /trips/{tripId} {
+      function old() { return resource.data; }
+      function next() { return request.resource.data; }
+      function changed() { return next().diff(old()).affectedKeys(); }
+      function isOwner() { return old().ownerUid == request.auth.uid; }
+      function isMember() { return me() in old().memberEmails; }
+      function isViewer() { return me() in old().get('viewerEmails', []); }
+
+      // Members edit trip content but never ownership or sharing
+      function editsContentOnly() {
+        return !changed().hasAny(['ownerUid', 'ownerEmail', 'memberEmails', 'viewerEmails', 'shareToken', 'linkRole']);
+      }
+      // A member may remove themself — and nothing else
+      function leaves() {
+        return changed().hasOnly(['memberEmails', 'viewerEmails'])
+          && next().memberEmails == old().memberEmails.removeAll([me()])
+          && next().get('viewerEmails', []) == old().get('viewerEmails', []).removeAll([me()]);
+      }
+      // A non-member holding the invite link may add themself — as a viewer unless the link grants editing
+      function joinsWithLink() {
+        return old().get('shareToken', '') != ''
+          && next().get('joinProof', '') == old().shareToken
+          && changed().hasOnly(['memberEmails', 'viewerEmails', 'joinProof'])
+          && next().memberEmails == old().memberEmails.concat([me()])
+          && (old().get('linkRole', 'view') == 'edit'
+                ? next().get('viewerEmails', []) == old().get('viewerEmails', [])
+                : next().get('viewerEmails', []) == old().get('viewerEmails', []).concat([me()]));
+      }
+
+      allow read: if signedIn() && isMember();
+      allow create: if signedIn()
+        && next().ownerUid == request.auth.uid
+        && next().memberEmails == [me()];
+      allow delete: if signedIn() && isOwner();
+      allow update: if signedIn() && (
+        (isOwner() && next().ownerUid == old().ownerUid && me() in next().memberEmails)
+        || (isMember() && !isViewer() && editsContentOnly())
+        || (isMember() && !isOwner() && leaves())
+        || (!isMember() && joinsWithLink())
+      );
+    }
+  }
+}
